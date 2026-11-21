@@ -2,6 +2,7 @@
 from fastapi import APIRouter, Request
 from .. import db, gate
 from ..collector import KEEP_ROWS
+from ..draw_log import log_draw_rows
 
 router = APIRouter()
 MAX_ROWS = KEEP_ROWS      # 上限 = 库内保留深度，客户端遗漏页会请求 rows=3000
@@ -28,8 +29,8 @@ async def sources(request: Request, cat: str = ""):
 
 @router.get("/ds/{source}/draw-result")
 async def draw_result(source: str, request: Request, code: str = "", rows: str = "1"):
-    err = _deny(request)
-    if err:
+    user, err = gate.authorize_request(request)
+    if user is None:
         return err
     try:
         n = int(rows)
@@ -47,6 +48,7 @@ async def draw_result(source: str, request: Request, code: str = "", rows: str =
     if lot is None:
         return {"code": 1, "msg": "该数据源未配置此彩种"}
     draws = db.latest_draws(conn, s.id, code, min(n, MAX_ROWS))
+    log_draw_rows("ds/" + source, code, n, len(draws), user.code)
     return {"code": 0, "msg": "成功", "data": [
         {"expect": d.expect, "opennumber": d.opennumber, "openTime": d.open_time,
          "lottoId": code, "lottoTypeCn": lot.name}
