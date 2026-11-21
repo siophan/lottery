@@ -33,6 +33,7 @@ from .routes import admin_points as admin_points_routes
 from .routes import texts as texts_routes
 from .routes import draws as draws_routes
 from .draw_feed import DrawFeedHub
+from .draw_log import UPSTREAM_DRAW_PATHS, upstream_request_params, returned_count, log_draw_rows
 
 METHODS = ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"]
 
@@ -203,6 +204,10 @@ def create_app(settings: Settings = None, client=None, conn=None, dayys=None, co
                                 content={"error": "upstream_unreachable", "detail": str(e)})
         print(f"{request.method} /api/{path} -> {resp.status_code} {int((time.monotonic()-t0)*1000)}ms token={masked}")
         content = resp.content
+        if norm in UPSTREAM_DRAW_PATHS:
+            code, rows = upstream_request_params(body, request.query_params)
+            log_draw_rows(UPSTREAM_DRAW_PATHS[norm], code, rows, returned_count(content),
+                          user.code if user is not None else None)
         if user is not None and norm in gate.USERINFO_PATHS:
             content = rewrite_user_info(content, user)
         elif user is not None and norm == EXPERT_PAGE:
