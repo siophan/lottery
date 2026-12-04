@@ -687,12 +687,21 @@ const SITE_AI_LAYERS = [{
   ],
 }];
 
+// 登录页左下角「lottery mao数据官网」链接整个隐藏（图标 + 文字都不渲染；外层占位 div 保留，版面不变）。
+// orglink 方法本身不动（site v1 已改指本站），只是页面上不再有入口
+const NOSITE_MARK = '/* ds-patch nosite v1 */';
+const NOSITE_LOGIN_REPLACEMENTS = [{
+  between: ['_c(\'el-link\', {\n    staticClass: "b-no emi",', '_vm._v("lottery mao数据官网")])'],
+  repl: `${NOSITE_MARK} _vm._e()`,
+}];
+
 const LOGIN_LAYERS = [
   { mark: ONBOARD_MARK, replacements: LOGIN_REPLACEMENTS },
   { mark: ONBOARD_SMS_MARK, replacements: ONBOARD_SMS_REPLACEMENTS },
   { mark: POINTS_MARK, replacements: POINTS_REPLACEMENTS },
   { mark: PROFILE_MARK, replacements: PROFILE_LOGIN_REPLACEMENTS },
   { mark: SITE_MARK, replacements: SITE_LOGIN_REPLACEMENTS },
+  { mark: NOSITE_MARK, replacements: NOSITE_LOGIN_REPLACEMENTS },
 ];
 
 // 上游购买入口（后端已拦截 order/ 接口，见 backend/app/gate.py）：所有用户共用一个上游账号，下单、续费、积分支付
@@ -1095,7 +1104,7 @@ module.exports = { patchChunk, CHUNKS, MARK, enc, applyLayers, patchApp, APP_CHU
   KICK2_MARK, KICK3_MARK, SESSION_MARK, POINTS_MARK, POINTS_EMPTY_MSG, LOW_POINTS_MSG, PROFILE_MARK, INDEX_LOCATOR,
   patchShop, SHOP_CHUNKS, SHOP_MARK, SHOP_BLOCKED_MSG, patchMisc, MISC_CHUNKS, CODE_MARK, NOCODE_MARK, NOCODE_MENU_M,
   NOMISS_MARK, NOMISS_MENU, NOMISS_AI_CHUNK, TEXTS_MARK, STATEMENT_KEY, STATEMENT_DEFAULT, RULES_MARK, RULES_PAGES, rulesDefault, LEGACY_KEY_MARK,
-  SITE_MARK, SITE_URL, SITE_AI_CHUNKS };
+  SITE_MARK, SITE_URL, SITE_AI_CHUNKS, NOSITE_MARK };
 
 if (require.main === module) {
   const dir = path.join(__dirname, '..', 'client', 'js');
