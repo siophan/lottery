@@ -160,7 +160,8 @@ def test_seed_statement_once_and_never_restored():
 def test_seed_rules_for_four_workbenches():
     conn, app = build_app()
     got = {t["key"]: t for t in key_client(app).get("/admin/texts").json()["texts"]}
-    assert set(got) == {"pl3sim.statement", "fc3d.rules", "pl3.rules", "dlt.rules", "ssq.rules"}
+    assert set(got) == {"pl3sim.statement", "fc3d.rules", "pl3.rules", "dlt.rules", "ssq.rules",
+                        "contact.login", "contact.points", "contact.about"}
     for key, title, sample in [("fc3d.rules", "“3D”电脑福利彩票游戏规则", "第二十五条 本规则自批准销售之日起执行。"),
                                ("pl3.rules", "“排列3”电脑体育彩票游戏规则", "第二十三条 本规则自批准之日起执行。"),
                                ("dlt.rules", "全国体育彩票“超级大乐透”玩法介绍", "第三十二条 本规则自批准之日起执行。"),
@@ -178,6 +179,21 @@ def test_seed_matches_client_default():
     js = (f"const m = require({json.dumps(str(script))});"
           "const out = { 'pl3sim.statement': m.STATEMENT_DEFAULT };"
           "for (const p of Object.values(m.RULES_PAGES)) out[p.key] = m.rulesDefault(p.key);"
+          "Object.assign(out, m.CONTACT_DEFAULTS);"
           "console.log(JSON.stringify(out))")
     client = json.loads(subprocess.run([node, "-e", js], capture_output=True, text=True, check=True).stdout)
     assert client == {key: {"title": title, "content": content} for key, _, title, content in db_texts.DEFAULT_TEXTS}
+
+
+def test_seed_contact_texts_in_tip_category():
+    conn, app = build_app()
+    got = {t["key"]: t for t in key_client(app).get("/admin/texts").json()["texts"]}
+    assert {k: (got[k]["category"], got[k]["title"], got[k]["content"]) for k in
+            ("contact.login", "contact.points", "contact.about")} == {
+        "contact.login": ("tip", "登录页 · 客服信息", ""),
+        "contact.points": ("tip", "积分不足提示", "<p>您的积分已不足，请尽快联系客服增加积分！</p>"),
+        "contact.about": ("tip", "「关于」页 · 软件信息", ""),
+    }
+    # 客户端登录前也能读到（登录页要用）
+    r = TestClient(app).get("/api/texts?keys=contact.login,contact.points,contact.about").json()
+    assert r["code"] == 0 and set(r["data"]) == {"contact.login", "contact.points", "contact.about"}

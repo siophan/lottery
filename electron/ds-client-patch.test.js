@@ -7,7 +7,7 @@ const { patchChunk, CHUNKS, MARK, patchApp, APP_CHUNK, APP_MARK, CHUNK_LAYERS, A
   patchLogin, LOGIN_CHUNK, LOGIN_LAYERS, ONBOARD_MARK,
   KICK2_MARK, KICK3_MARK, SESSION_MARK, POINTS_MARK, POINTS_EMPTY_MSG, LOW_POINTS_MSG, PROFILE_MARK, INDEX_LOCATOR,
   patchShop, SHOP_CHUNKS, SHOP_MARK, SHOP_BLOCKED_MSG, patchMisc, MISC_CHUNKS, CODE_MARK, NOCODE_MARK, NOCODE_MENU_M,
-  NOMISS_MARK, NOMISS_MENU, NOMISS_AI_CHUNK, SITE_MARK, SITE_URL, SITE_AI_CHUNKS, NOSITE_MARK, TEXTS_MARK, STATEMENT_KEY, STATEMENT_DEFAULT, RULES_MARK, RULES_PAGES, rulesDefault } = require('../scripts/patch-ds-client.js');
+  NOMISS_MARK, NOMISS_MENU, NOMISS_AI_CHUNK, SITE_MARK, SITE_URL, SITE_AI_CHUNKS, NOSITE_MARK, CONTACT_MARK, CONTACT_KEYS, CONTACT_DEFAULTS, TEXTS_MARK, STATEMENT_KEY, STATEMENT_DEFAULT, RULES_MARK, RULES_PAGES, rulesDefault } = require('../scripts/patch-ds-client.js');
 const { render: renderRules } = require('../scripts/extract-rules-texts.js');
 const dsSources = require('../client/ds-sources.js');
 
@@ -715,13 +715,14 @@ test('login chunk: 锚点不匹配时报错', () => {
 });
 
 // 用补丁后的登录页组件跑 login()：user.h（login 接口）返回 reply；jizhumima=true 且已存了 jizhuPassword
-function loginHarness(reply, { onboard = true } = {}) {
+function loginHarness(reply, { onboard = true, texts = null } = {}) {
   const opens = [];
   const messages = [];
   const sent = [];
   const routes = [];
   const logins = [];
   const alerts = [];  // this.$alert 调用参数；返回 reject('close') 的 Promise，模拟用户点右上角关闭
+  const textLoads = [];
   const store = { jizhumima: '1', jizhuUsername: 'A123456', jizhuPassword: '123456' };
   const comp = loadComponent(loginSource(), {
     modules: {
@@ -731,8 +732,10 @@ function loginHarness(reply, { onboard = true } = {}) {
     window: Object.assign({
       addEventListener() {},
       electron: { ipcRenderer: { send: (...a) => sent.push(a), on() {} } },
-    }, onboard ? { dsOnboard: { open: (o) => opens.push(o) } } : {}),
+    }, onboard ? { dsOnboard: { open: (o) => opens.push(o) } } : {},
+    texts ? { dsTexts: { load: (api, keys) => { textLoads.push([api, keys]); return Promise.resolve(texts); } } } : {}),
     globals: {
+      setTimeout,
       localStorage: {
         getItem: (k) => (k in store ? store[k] : null),
         setItem: (k, v) => { store[k] = String(v); },
@@ -748,9 +751,10 @@ function loginHarness(reply, { onboard = true } = {}) {
     $store: { dispatch() {} },
     $alert: (...a) => { alerts.push(a); return Promise.reject('close'); },
   });
+  for (const [k, f] of Object.entries(comp.methods)) if (!(k in vmThis)) vmThis[k] = f; // 方法之间互相调用（this.dsLowPointsAlert 等）
   vmThis.loginForm.password = '123456';
   const run = async () => { comp.methods.login.call(vmThis); await tick(); };
-  return { comp, vmThis, opens, messages, sent, routes, logins, store, run, alerts };
+  return { comp, vmThis, opens, messages, sent, routes, logins, store, run, alerts, textLoads };
 }
 
 test('login: 返回 10030 → 打开首登弹窗（apiURL / onboardToken），不弹通用错误、不跳转', async () => {
@@ -928,6 +932,7 @@ test('login: 0 < points < 7 → 照常进入首页，并弹出可关闭的低积
     assert.strictEqual(title, '提示');
     assert.strictEqual(opts.showClose, true);
     assert.strictEqual(opts.closeOnHashChange, false);
+    assert.strictEqual(opts.dangerouslyUseHTMLString, false);
     assert.strictEqual(h.messages.length, 0);
   }
 });
@@ -1456,9 +1461,111 @@ test('nosite: 登录页不再渲染「lottery mao数据官网」链接（图标�
   assert.ok(!src.includes('数据官网'));
   assert.ok(!src.includes('return _vm.orglink();'));
   assert.ok(!src.includes('staticClass: "b-no emi"'));
-  assert.ok(src.includes(`"margin-top": "30px"\n    }\n  }, [${NOSITE_MARK} _vm._e()], 1)`));
+  assert.ok(src.includes(`"margin-top": "30px"\n    }\n  }, [${NOSITE_MARK} ${CONTACT_MARK} _vm.dsContact ? `));
   assert.ok(src.includes('_vm._v("记住密码")'));
   assert.ok(src.includes('"label": "软件编号"'));
+});
+
+// ---- contact v1：客服联系方式由后台「文案编辑」维护（登录页左下角 / 积分不足弹窗 / 「关于」页） ----
+test('contact: 默认值与 key（后端 db_texts 预置同样内容，见 backend/tests/test_texts.py）', () => {
+  assert.deepStrictEqual(CONTACT_KEYS, { login: 'contact.login', points: 'contact.points', about: 'contact.about' });
+  assert.strictEqual(CONTACT_DEFAULTS['contact.points'].content, `<p>${LOW_POINTS_MSG}</p>`);
+  assert.strictEqual(CONTACT_DEFAULTS['contact.login'].content, '');
+  assert.strictEqual(CONTACT_DEFAULTS['contact.about'].content, '');
+});
+
+test('contact: 登录页去掉写死的客服微信 / 原厂 QQ，左下角改为渲染 dsContact', () => {
+  const src = loginSource();
+  assert.ok(src.includes(CONTACT_MARK));
+  for (const old of ['18045948111', '849736666', 'qqLink', 'serviceqq', 'staticClass: "rr"']) assert.ok(!src.includes(old), old);
+  assert.ok(src.includes('"innerHTML": _vm._s(_vm.dsContact)'));
+  assert.ok(src.includes('"click": _vm.dsLinkClick'));
+  assert.ok(src.includes('dsContact: "",'));
+  assert.ok(src.includes('mounted() {\n    // this.changeWindowSize();\n    this.dsLoadContact();\n  },'));
+  assert.ok(!src.includes(`this.$alert("${LOW_POINTS_MSG}"`));
+  assert.ok(src.includes(`${CONTACT_MARK} this.dsLowPointsAlert();`));
+  assert.strictEqual(patchLogin(fs.readFileSync(LOGIN, 'utf8')), fs.readFileSync(LOGIN, 'utf8'));
+});
+
+test('contact: 登录页读取 contact.login；有文字才显示，空 / 只有空标签 / 没配置都不显示', async () => {
+  for (const [texts, want] of [
+    [{ 'contact.login': { content: '<p>客服电话：400-000-0000</p>' } }, '<p>客服电话：400-000-0000</p>'],
+    [{ 'contact.login': { content: '<p> &nbsp;</p>' } }, ''],
+    [{ 'contact.login': { content: '' } }, ''],
+    [{}, ''],
+  ]) {
+    const h = loginHarness({ code: 1 }, { texts });
+    const style = [];
+    h.vmThis.dsContactStyle = () => style.push(1);
+    h.comp.methods.dsLoadContact.call(h.vmThis);
+    await tick();
+    assert.strictEqual(h.vmThis.dsContact, want, JSON.stringify(texts));
+    assert.deepStrictEqual(plain(h.textLoads), [[API_URL, ['contact.login']]]);
+    assert.strictEqual(style.length, 1);
+  }
+  const none = loginHarness({ code: 1 });
+  none.vmThis.dsContactStyle = () => {};
+  none.comp.methods.dsLoadContact.call(none.vmThis);
+  await tick();
+  assert.strictEqual(none.vmThis.dsContact, '');
+});
+
+test('contact: 积分不足弹窗显示 contact.points（链接只留文字）；没配置 / 为空时显示原提示', async () => {
+  const run = async (texts) => {
+    const h = loginHarness({ code: 0, data: { token: 'TOK', userInfo: { username: 'A123456' }, points: 3 } }, { texts });
+    await h.run();
+    await tick();
+    assert.deepStrictEqual(h.routes, ['/index']);
+    assert.strictEqual(h.alerts.length, 1);
+    return h.alerts[0];
+  };
+  let [msg, title, opts] = await run({ 'contact.points': { content: '<p>积分不足，请联系客服：<a href="https://x.example">400-000-0000</a></p>' } });
+  assert.strictEqual(msg, '<p>积分不足，请联系客服：400-000-0000</p>');
+  assert.strictEqual(title, '提示');
+  assert.strictEqual(opts.dangerouslyUseHTMLString, true);
+  assert.strictEqual(opts.closeOnHashChange, false);
+  for (const texts of [{}, { 'contact.points': { content: '<p></p>' } }]) {
+    [msg, , opts] = await run(texts);
+    assert.strictEqual(msg, LOW_POINTS_MSG);
+    assert.strictEqual(opts.dangerouslyUseHTMLString, false);
+  }
+});
+
+test('contact: 正文里的链接交给系统浏览器（只放行 http/https/mailto），不在窗口内跳转', () => {
+  const opened = [];
+  const comp = loadComponent(loginSource(), { modules: { f121: { apiURL: API_URL } },
+    window: { addEventListener() {}, electron: { ipcRenderer: { send() {}, on() {} }, shell: { openExternal: (u) => opened.push(u) } } } });
+  const click = (href) => {
+    let prevented = 0;
+    const a = { getAttribute: () => href };
+    comp.methods.dsLinkClick({ target: { closest: (sel) => (sel === 'a' && href !== null ? a : null) }, preventDefault: () => prevented++ });
+    return prevented;
+  };
+  assert.strictEqual(click('https://lottery.jh8.ai/'), 1);
+  assert.strictEqual(click('mailto:kf@example.com'), 1);
+  assert.strictEqual(click('javascript:alert(1)'), 1);
+  assert.strictEqual(click(null), 0);
+  assert.deepStrictEqual(opened, ['https://lottery.jh8.ai/', 'mailto:kf@example.com']);
+});
+
+test('contact: 「关于」页去掉八角星公司 / 电话 / 版权，改为渲染 contact.about；幂等', async () => {
+  const name = 'chunk-4280657c.94d8680d.js';
+  const raw = miscRaw(name);
+  assert.strictEqual(patchMisc(raw, name), raw);
+  const src = evalSources(raw).find((x) => x.includes('aboutvue_type_script_lang_js_'));
+  new vm.Script(src);
+  assert.ok(src.includes(CONTACT_MARK));
+  for (const old of ['八角星', '0431-84973666', 'BJX', '08:30 -- 17:00']) assert.ok(!src.includes(old), old);
+  assert.ok(src.includes('"innerHTML": _vm._s(_vm.dsAbout)'));
+  assert.ok(src.includes('《用户协议》') && src.includes('软件证书'));
+  const comp = loadComponent(src, { modules: { f121: { apiURL: API_URL } }, globals: { setTimeout },
+    window: { dsTexts: { load: (api, keys) => Promise.resolve({ [keys[0]]: { content: '<p>lottery mao数据</p>' } }) } } });
+  const self = Object.assign(comp.data(), { dsContactStyle() {} });
+  for (const [k, f] of Object.entries(comp.methods)) if (!(k in self)) self[k] = f;
+  assert.strictEqual(self.dsAbout, '');
+  comp.created.call(self);
+  await tick();
+  assert.strictEqual(self.dsAbout, '<p>lottery mao数据</p>');
 });
 
 test('site: 足球 / 篮球 AI 助手的提示里不再出现原公司名与原官网，改为本产品与本站', () => {
