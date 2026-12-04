@@ -24,7 +24,7 @@ import {
   saveDataSource,
   setDataSourceEnabled,
 } from '../api'
-import { fmtDateTime } from '../util'
+import { fmtDateTime, opColumnFixed } from '../util'
 
 const ADAPTER_OPTIONS = [
   { label: '区块链统计格式（expect / opennumber）', value: 'qkltj' },
@@ -232,6 +232,9 @@ export default function DataSources() {
       title: '操作',
       valueType: 'option',
       key: 'option',
+      // 固定在右侧：横向滚动时操作按钮始终可见
+      fixed: opColumnFixed(),
+      width: 180,
       render: (_, r) => [
         <SourceForm key="edit" record={r} trigger={<a>编辑</a>} onDone={reload} />,
         <a key="draws" onClick={() => setDrawsOf(r)}>

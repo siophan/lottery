@@ -41,6 +41,7 @@ import {
   TIER_ORDER,
   tierAbove,
   toValueEnum,
+  opColumnFixed,
 } from '../util'
 
 const PASSWORD_RULES = [
@@ -175,6 +176,9 @@ export default function Agents({ me }: { me: Me }) {
       title: '操作',
       valueType: 'option',
       key: 'option',
+      // 固定在右侧：横向滚动时操作按钮始终可见
+      fixed: opColumnFixed(),
+      width: 280,
       hideInTable: isAgent,
       render: (_, r) => [
         <ModalForm
