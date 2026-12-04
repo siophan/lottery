@@ -24,3 +24,10 @@ body,
 .ant-table-wrapper .ant-table-content {
   overflow-x: auto;
 }
+
+/* 表格里的链接（操作按钮）、标签和查询栏的「展开」不逐字换行 */
+.ant-table-cell a,
+.ant-table-cell .ant-tag,
+.ant-pro-query-filter-collapse-button {
+  white-space: nowrap;
+}

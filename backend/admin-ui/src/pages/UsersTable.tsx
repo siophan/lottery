@@ -42,6 +42,7 @@ import {
   STATUS_LABEL,
   toEpoch,
   toValueEnum,
+  opColumnFixed,
 } from '../util'
 import UserProfileLink from './UserProfileLink'
 
@@ -107,12 +108,14 @@ export default function UsersTable({ me }: { me: Me }) {
   const columns: ProColumns<UserRow>[] = [
     {
       title: '编号',
+      width: 130,
       dataIndex: 'code',
       copyable: true,
       fieldProps: { placeholder: '按编号搜索' },
     },
     {
       title: '昵称',
+      width: 120,
       dataIndex: 'nickname',
       ellipsis: true,
       fieldProps: { placeholder: '按昵称搜索' },
@@ -122,6 +125,7 @@ export default function UsersTable({ me }: { me: Me }) {
     },
     {
       title: '编号状态',
+      width: 100,
       dataIndex: 'number_status',
       valueType: 'select',
       valueEnum: toValueEnum(NUMBER_STATUS_LABEL),
@@ -129,12 +133,14 @@ export default function UsersTable({ me }: { me: Me }) {
     },
     {
       title: '积分余额',
+      width: 100,
       dataIndex: 'points',
       hideInSearch: true,
       sorter: true, // 排序在 request 里对全表做（分页前），不是只排当前页
     },
     {
       title: '归属代理',
+      width: 120,
       dataIndex: 'agent_id',
       valueType: 'select',
       valueEnum: agentEnum,
@@ -145,6 +151,7 @@ export default function UsersTable({ me }: { me: Me }) {
     },
     {
       title: '激活状态',
+      width: 100,
       dataIndex: 'activated',
       valueType: 'select',
       valueEnum: {
@@ -154,6 +161,7 @@ export default function UsersTable({ me }: { me: Me }) {
     },
     {
       title: '使用控制',
+      width: 120,
       dataIndex: 'status',
       valueType: 'select',
       valueEnum: {
@@ -167,6 +175,7 @@ export default function UsersTable({ me }: { me: Me }) {
     },
     {
       title: '登录状态',
+      width: 110,
       dataIndex: 'login_state',
       valueType: 'select',
       valueEnum: {
@@ -178,6 +187,7 @@ export default function UsersTable({ me }: { me: Me }) {
     },
     {
       title: '登录设备',
+      width: 190,
       dataIndex: 'device_id',
       hideInSearch: true,
       render: (_, r) =>
@@ -203,24 +213,28 @@ export default function UsersTable({ me }: { me: Me }) {
     },
     {
       title: '手机号',
+      width: 120,
       dataIndex: 'phone',
       hideInSearch: true,
       render: (_, r) => r.phone || '—',
     },
     {
       title: '首登',
+      width: 80,
       dataIndex: 'onboarded',
       hideInSearch: true,
       render: (_, r) => (r.onboarded ? '已完成' : '未完成'),
     },
     {
       title: '到期',
+      width: 110,
       dataIndex: 'expires_at',
       hideInSearch: true,
       render: (_, r) => fmtDate(r.expires_at),
     },
     {
       title: '创建时间',
+      width: 160,
       dataIndex: 'created_at',
       hideInSearch: true,
       render: (_, r) => fmtDateTime(r.created_at),
@@ -229,6 +243,9 @@ export default function UsersTable({ me }: { me: Me }) {
       title: '操作',
       valueType: 'option',
       key: 'option',
+      // 固定在右侧：横向滚动时操作按钮始终可见
+      fixed: opColumnFixed(),
+      width: 230,
       render: (_, record) => {
         // 暂停 / 封禁中的待激活账号须先恢复才能激活（后端会 409），这里不显示入口
         const activate = !record.activated && record.status === 'active' && (
@@ -448,7 +465,7 @@ export default function UsersTable({ me }: { me: Me }) {
   return (
     <ProTable<UserRow>
       // 屏幕不够宽时在表格内横向滑动，列宽保持可读
-      scroll={{ x: 940 }}
+      scroll={{ x: 'max-content' }}
       rowKey="code"
       actionRef={actionRef}
       columns={columns}

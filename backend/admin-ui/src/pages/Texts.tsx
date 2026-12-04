@@ -5,7 +5,7 @@ import { App, Button, Popconfirm, Typography } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import { ApiResult, createText, deleteText, listTextCategories, listTexts, TextRow, updateText } from '../api'
 import RichEditor from '../RichEditor'
-import { fmtDateTime } from '../util'
+import { fmtDateTime, opColumnFixed } from '../util'
 
 const KEY_RULES = [
   { required: true, message: '请输入标识' },
@@ -58,6 +58,7 @@ export default function Texts() {
     {
       title: '分类',
       dataIndex: 'category',
+      width: 100,
       valueType: 'select',
       valueEnum: Object.fromEntries(cats.map((c) => [c.value, { text: c.label }])),
       render: (_, r) => catLabel[r.category] ?? r.category,
@@ -65,15 +66,19 @@ export default function Texts() {
     {
       title: '标识',
       dataIndex: 'key',
+      width: 200,
       render: (_, r) => <Typography.Text code copyable>{r.key}</Typography.Text>,
     },
     { title: '标题', dataIndex: 'title' },
-    { title: '更新时间', dataIndex: 'updated_at', hideInSearch: true, render: (_, r) => fmtDateTime(r.updated_at) },
-    { title: '更新人', dataIndex: 'updated_by', hideInSearch: true },
+    { title: '更新时间', dataIndex: 'updated_at', width: 160, hideInSearch: true, render: (_, r) => fmtDateTime(r.updated_at) },
+    { title: '更新人', dataIndex: 'updated_by', width: 100, hideInSearch: true },
     {
       title: '操作',
       valueType: 'option',
       key: 'option',
+      // 固定在右侧：横向滚动时操作按钮始终可见
+      fixed: opColumnFixed(),
+      width: 120,
       render: (_, r) => [
         <ModalForm
           key="edit"
@@ -105,7 +110,7 @@ export default function Texts() {
   return (
     <ProTable<TextRow>
       // 屏幕不够宽时在表格内横向滑动，列宽保持可读
-      scroll={{ x: 760 }}
+      scroll={{ x: 900 }}
       rowKey="id"
       actionRef={actionRef}
       columns={columns}

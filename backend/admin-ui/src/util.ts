@@ -94,3 +94,7 @@ export function confirmSpendAll(modal: { confirm: Confirm }, myPoints: number | 
     })
   })
 }
+
+// 操作列固定在右侧（横向滚动时按钮始终可见）；手机屏幕太窄，固定后会挡住大半表格，就不固定
+export const opColumnFixed = (): 'right' | undefined =>
+  window.matchMedia('(max-width: 767px)').matches ? undefined : 'right'
