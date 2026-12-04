@@ -1,6 +1,6 @@
-import { ReactNode, useState } from 'react'
-import { PageContainer, ProLayout } from '@ant-design/pro-components'
-import { App, Dropdown } from 'antd'
+import { ReactNode, useContext, useEffect, useState } from 'react'
+import { PageContainer, ProLayout, RouteContext } from '@ant-design/pro-components'
+import { App, Avatar, Breadcrumb, Dropdown, Space, Tag, theme } from 'antd'
 import {
   ApartmentOutlined,
   ApiOutlined,
@@ -13,10 +13,9 @@ import {
   SafetyOutlined,
   TeamOutlined,
   TransactionOutlined,
-  UserOutlined,
 } from '@ant-design/icons'
 import { logout, Me } from './api'
-import { BRAND, Logo } from './branding'
+import { BRAND, Logo, SUBTITLE } from './branding'
 import Agents from './pages/Agents'
 import AuditLogs from './pages/AuditLogs'
 import Dashboard from './pages/Dashboard'
@@ -95,53 +94,210 @@ function renderPage(pathname: string, me: Me): ReactNode {
   }
 }
 
+// 当前页面记在地址栏 hash 里（如 /admin/#/users）：刷新停在原页面，链接也能直接分享。
+// 用 hash 而不是路径，后端只需返回 /admin/ 一个入口，不用改路由。
+function hashPath(): string {
+  return window.location.hash.replace(/^#/, '') || ''
+}
+
+function useHashPath(routes: MenuRoute[]): [string, (p: string) => void] {
+  const fallback = routes[0].path
+  const pick = () => {
+    const h = hashPath()
+    // 地址栏里是本角色看不到的页面（或空）时回到第一个菜单
+    return routes.some((r) => r.path === h) ? h : fallback
+  }
+  const [pathname, setPathname] = useState(pick)
+
+  useEffect(() => {
+    const onChange = () => setPathname(pick())
+    window.addEventListener('hashchange', onChange)
+    return () => window.removeEventListener('hashchange', onChange)
+    // routes 只随角色变化，登录期间不变
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fallback])
+
+  // 修正无效 hash，让地址栏与实际页面一致（replace 不新增历史记录）
+  useEffect(() => {
+    if (hashPath() !== pathname) {
+      window.history.replaceState(null, '', '#' + pathname)
+    }
+  }, [pathname])
+
+  const go = (p: string) => {
+    if (p !== hashPath()) window.location.hash = p
+    setPathname(p)
+  }
+  return [pathname, go]
+}
+
+// 顶栏右侧：角色标签 + 头像下拉（用户名、退出登录）
+// compact：手机顶栏空间不够，只放头像，用户名和角色在下拉菜单里看
+function HeaderActions({ me, onLogout, compact }: { me: Me; onLogout: () => void; compact?: boolean }) {
+  const { token } = theme.useToken()
+  const roleLabel = ROLE_LABEL[me.role] ?? me.role
+  return (
+    <Space size={12}>
+      {!compact && (
+        <Tag bordered={false} color="blue" style={{ marginInlineEnd: 0 }}>
+          {roleLabel}
+        </Tag>
+      )}
+      <Dropdown
+        placement="bottomRight"
+        trigger={['click']}
+        arrow
+        menu={{
+          selectedKeys: [],
+          items: [
+            {
+              key: 'who',
+              disabled: true,
+              label: (
+                <span style={{ color: token.colorTextSecondary }}>
+                  {me.username}（{roleLabel}）
+                </span>
+              ),
+            },
+            { type: 'divider' },
+            { key: 'logout', icon: <LogoutOutlined />, label: '退出登录', onClick: onLogout },
+          ],
+        }}
+      >
+        <Space style={{ cursor: 'pointer' }}>
+          <Avatar size="small" style={{ backgroundColor: token.colorPrimary }}>
+            {me.username.slice(0, 1).toUpperCase()}
+          </Avatar>
+          {!compact && <span>{me.username}</span>}
+        </Space>
+      </Dropdown>
+    </Space>
+  )
+}
+
+// 桌面端：内容区顶部的吸顶顶栏（侧边布局本身不画顶栏）。
+// 手机端用 ProLayout 自带的顶栏（带菜单按钮），这里不再画。
+function AppHeader({ title, actions }: { title?: string; actions: ReactNode }) {
+  const { isMobile } = useContext(RouteContext)
+  const { token } = theme.useToken()
+  if (isMobile) return null
+  return (
+    <div
+      style={{
+        position: 'sticky',
+        top: 0,
+        zIndex: 19,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 16,
+        height: 56,
+        padding: '0 24px',
+        background: token.colorBgContainer,
+        borderBottom: `1px solid ${token.colorBorderSecondary}`,
+      }}
+    >
+      <Breadcrumb items={[{ title }]} />
+      {actions}
+    </div>
+  )
+}
+
+// 桌面端页面名已在顶栏面包屑里，内容区不再重复大标题；
+// 手机端没有面包屑，保留页面标题。
+function PageBody({ title, children }: { title?: string; children: ReactNode }) {
+  const { isMobile } = useContext(RouteContext)
+  return (
+    <PageContainer header={{ title }} pageHeaderRender={isMobile ? undefined : false}>
+      {children}
+    </PageContainer>
+  )
+}
+
+function Footer() {
+  const { token } = theme.useToken()
+  return (
+    <div
+      style={{
+        padding: '16px 24px',
+        textAlign: 'center',
+        color: token.colorTextDescription,
+        fontSize: token.fontSizeSM,
+      }}
+    >
+      {BRAND} &copy; {new Date().getFullYear()}
+    </div>
+  )
+}
+
 export default function MainLayout({ me, onLoggedOut }: { me: Me; onLoggedOut: () => void }) {
   const { message } = App.useApp()
   const routes = routesFor(me)
-  const [pathname, setPathname] = useState(routes[0].path)
+  const [pathname, go] = useHashPath(routes)
+  // 侧栏折叠状态由这里控制：手机上它是抽屉，点菜单后要主动收起（ProLayout 手机断点为 768px 以下）
+  const isPhone = () => window.matchMedia('(max-width: 767px)').matches
+  const [collapsed, setCollapsed] = useState(isPhone)
   const title = routes.find((r) => r.path === pathname)?.name
+
+  useEffect(() => {
+    document.title = `${title ? title + ' - ' : ''}${BRAND} ${SUBTITLE}`
+  }, [title])
 
   const handleLogout = async () => {
     await logout()
     message.success('已退出登录')
+    // 下次登录从默认页开始，不沿用上一个账号停留的页面
+    window.history.replaceState(null, '', window.location.pathname + window.location.search)
+    document.title = `${BRAND} ${SUBTITLE}`
     onLoggedOut()
   }
+
+  const actions = <HeaderActions me={me} onLogout={handleLogout} />
+  const compactActions = <HeaderActions me={me} onLogout={handleLogout} compact />
 
   return (
     <ProLayout
       title={BRAND}
       logo={<Logo />}
-      layout="mix"
-      fixedHeader
+      layout="side"
+      navTheme="light"
+      siderWidth={240}
       fixSiderbar
+      fixedHeader
+      collapsed={collapsed}
+      onCollapse={setCollapsed}
+      token={{
+        pageContainer: {
+          paddingInlinePageContainerContent: 24,
+          paddingBlockPageContainerContent: 16,
+        },
+      }}
       route={{ path: '/', routes }}
       location={{ pathname }}
       menuItemRender={(item, dom) => (
-        <a onClick={() => item.path && setPathname(item.path)}>{dom}</a>
+        <a
+          href={'#' + item.path}
+          onClick={(e) => {
+            // 保留 Ctrl/⌘ 点击在新标签打开
+            if (e.metaKey || e.ctrlKey || e.shiftKey || !item.path) return
+            e.preventDefault()
+            go(item.path)
+            if (isPhone()) setCollapsed(true)
+          }}
+        >
+          {dom}
+        </a>
       )}
-      avatarProps={{
-        icon: <UserOutlined />,
-        size: 'small',
-        title: `${me.username}（${ROLE_LABEL[me.role] ?? me.role}）`,
-        render: (_, dom) => (
-          <Dropdown
-            menu={{
-              items: [
-                {
-                  key: 'logout',
-                  icon: <LogoutOutlined />,
-                  label: '退出登录',
-                  onClick: handleLogout,
-                },
-              ],
-            }}
-          >
-            {dom}
-          </Dropdown>
-        ),
-      }}
+      // 只在手机端出现（桌面侧边布局不画顶栏）：放用户菜单
+      headerContentRender={() => (
+        <div style={{ display: 'flex', justifyContent: 'flex-end', paddingInlineEnd: 8 }}>
+          {compactActions}
+        </div>
+      )}
+      footerRender={() => <Footer />}
     >
-      <PageContainer header={{ title }}>{renderPage(pathname, me)}</PageContainer>
+      <AppHeader title={title} actions={actions} />
+      <PageBody title={title}>{renderPage(pathname, me)}</PageBody>
     </ProLayout>
   )
 }
