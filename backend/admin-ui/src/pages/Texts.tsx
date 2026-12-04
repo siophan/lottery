@@ -104,6 +104,8 @@ export default function Texts() {
 
   return (
     <ProTable<TextRow>
+      // 屏幕不够宽时在表格内横向滑动，列宽保持可读
+      scroll={{ x: 760 }}
       rowKey="id"
       actionRef={actionRef}
       columns={columns}

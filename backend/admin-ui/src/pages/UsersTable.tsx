@@ -447,6 +447,8 @@ export default function UsersTable({ me }: { me: Me }) {
 
   return (
     <ProTable<UserRow>
+      // 屏幕不够宽时在表格内横向滑动，列宽保持可读
+      scroll={{ x: 940 }}
       rowKey="code"
       actionRef={actionRef}
       columns={columns}
