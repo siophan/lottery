@@ -695,6 +695,105 @@ const NOSITE_LOGIN_REPLACEMENTS = [{
   repl: `${NOSITE_MARK} _vm._e()`,
 }];
 
+// 客服联系方式改由后台「文案编辑」（页面提示分类）维护，三处各一条（后端 db_texts.DEFAULT_TEXTS 预置同样内容）：
+//   contact.login  登录页左下角（原官网链接的位置）；正文为空不显示。原右上角写死的「客服微信 / 原厂 QQ」去掉
+//   contact.points 登录后积分不足（0 < 积分 < 7）的弹窗正文；读不到或为空时显示原提示 LOW_POINTS_MSG
+//   contact.about  「关于」页（/person/about）软件信息；原写死的八角星公司 / 电话 / 版权去掉，正文为空不显示
+// 正文是后端白名单清洗过的 HTML；其中的链接一律交给系统浏览器打开，不在客户端窗口里跳转（弹窗里的链接只留文字）
+const CONTACT_MARK = '/* ds-patch contact v1 */';
+const CONTACT_KEYS = { login: 'contact.login', points: 'contact.points', about: 'contact.about' };
+const CONTACT_DEFAULTS = {
+  [CONTACT_KEYS.login]: { title: '登录页 · 客服信息', content: '' },
+  [CONTACT_KEYS.points]: { title: '积分不足提示', content: `<p>${LOW_POINTS_MSG}</p>` },
+  [CONTACT_KEYS.about]: { title: '「关于」页 · 软件信息', content: '' },
+};
+// 页面方法：按 key 读文案（最多等 3 秒，超时 / 失败按没有处理）；正文去掉标签后没有文字算空
+const CONTACT_COMMON_METHODS = [
+  '    dsTextsLoad(keys) {',
+  '      if (!window.dsTexts) return Promise.resolve({});',
+  '      const timeout = new Promise(resolve => setTimeout(() => resolve({}), 3000));',
+  '      return Promise.race([window.dsTexts.load(config_default.a.apiURL, keys), timeout]);',
+  '    },',
+  '    dsTextHtml(d, key) {',
+  '      const t = d && d[key];',
+  '      const html = t && typeof t.content === "string" ? t.content : "";',
+  '      return html.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim() ? html : "";',
+  '    },',
+  '    dsLinkClick(e) {',
+  '      const a = e && e.target && e.target.closest ? e.target.closest("a") : null;',
+  '      if (!a) return;',
+  '      e.preventDefault();',
+  '      const href = a.getAttribute("href") || "";',
+  '      if (/^(https?:|mailto:)/i.test(href)) window.electron.shell.openExternal(href);',
+  '    },',
+  '    dsContactStyle() {',
+  '      if (document.getElementById("ds-contact-style")) return;',
+  '      const s = document.createElement("style");',
+  '      s.id = "ds-contact-style";',
+  '      s.textContent = ".ds-contact p{margin:0}";',
+  '      document.head.appendChild(s);',
+  '    },',
+];
+const contactBox = (prop, style) => `_vm.${prop} ? _c('div', {\n    staticClass: "ds-contact",\n    staticStyle: ${style},\n` +
+  `    domProps: {\n      "innerHTML": _vm._s(_vm.${prop})\n    },\n    on: {\n      "click": _vm.dsLinkClick\n    }\n  }) : _vm._e()`;
+const CONTACT_LOGIN_REPLACEMENTS = [
+  { // 左下角：原官网链接的位置（nosite v1 已清空）
+    find: `[${NOSITE_MARK} _vm._e()], 1)`,
+    repl: `[${NOSITE_MARK} ${CONTACT_MARK} ${contactBox('dsContact',
+      '{\n      "font-size": "14px",\n      "color": "#666666",\n      "line-height": "22px"\n    }')}], 1)`,
+    count: 1,
+  },
+  { // 右上角写死的客服微信（点了打开原厂 QQ）整块去掉
+    between: ['_c(\'div\', {\n    staticClass: "rr"\n  }, [_c(\'br\'), _c(\'el-link\', {', '[_vm._v("客服微信：18045948111")])], 1)'],
+    repl: '_vm._e()',
+  },
+  {
+    find: 'data() {\n    return {\n      codeLod: false,',
+    repl: 'data() {\n    return {\n      dsContact: "",\n      codeLod: false,',
+    count: 1,
+  },
+  {
+    find: 'mounted() {\n    // this.changeWindowSize();\n  },',
+    repl: 'mounted() {\n    // this.changeWindowSize();\n    this.dsLoadContact();\n  },',
+    count: 1,
+  },
+  { // 原 serviceqq（打开原厂 QQ）已无入口，换成本层的方法
+    find: '    serviceqq() {\n      window.electron.shell.openExternal(config_default.a.qqLink + "849736666");\n    },',
+    repl: [
+      ...CONTACT_COMMON_METHODS,
+      '    dsLoadContact() {',
+      '      this.dsContactStyle();',
+      `      this.dsTextsLoad(["${CONTACT_KEYS.login}"]).then(d => {`,
+      `        this.dsContact = this.dsTextHtml(d, "${CONTACT_KEYS.login}");`,
+      '      });',
+      '    },',
+      '    dsLowPointsAlert() {',
+      `      this.dsTextsLoad(["${CONTACT_KEYS.points}"]).then(d => {`,
+      `        const html = this.dsTextHtml(d, "${CONTACT_KEYS.points}").replace(/<\\/?a\\b[^>]*>/gi, "");`,
+      `        return this.$alert(html || "${LOW_POINTS_MSG}", "提示", {`,
+      '          confirmButtonText: "确定",',
+      '          showClose: true,',
+      '          closeOnHashChange: false,',
+      '          dangerouslyUseHTMLString: !!html',
+      '        });',
+      '      }).catch(() => {});',
+      '    },',
+    ].join('\n'),
+    count: 1,
+  },
+  { // 积分不足弹窗（points v1 注入）改为读后台文案
+    find: [
+      `                Promise.resolve(this.$alert("${LOW_POINTS_MSG}", "提示", {`,
+      `                  confirmButtonText: "确定",`,
+      `                  showClose: true,`,
+      `                  closeOnHashChange: false`,
+      `                })).catch(() => {});`,
+    ].join('\n'),
+    repl: `                ${CONTACT_MARK} this.dsLowPointsAlert();`,
+    count: 1,
+  },
+];
+
 const LOGIN_LAYERS = [
   { mark: ONBOARD_MARK, replacements: LOGIN_REPLACEMENTS },
   { mark: ONBOARD_SMS_MARK, replacements: ONBOARD_SMS_REPLACEMENTS },
@@ -702,6 +801,7 @@ const LOGIN_LAYERS = [
   { mark: PROFILE_MARK, replacements: PROFILE_LOGIN_REPLACEMENTS },
   { mark: SITE_MARK, replacements: SITE_LOGIN_REPLACEMENTS },
   { mark: NOSITE_MARK, replacements: NOSITE_LOGIN_REPLACEMENTS },
+  { mark: CONTACT_MARK, replacements: CONTACT_LOGIN_REPLACEMENTS },
 ];
 
 // 上游购买入口（后端已拦截 order/ 接口，见 backend/app/gate.py）：所有用户共用一个上游账号，下单、续费、积分支付
@@ -1018,6 +1118,48 @@ const MISC_CHUNKS = {
     },
   ],
   ...Object.fromEntries(SITE_AI_CHUNKS.map((name) => [name, [{ locator: '优先级排序放置在第一位', layers: SITE_AI_LAYERS }]])),
+  'chunk-4280657c.94d8680d.js': [ // 「关于」页（/person/about）：原写死的八角星软件信息 → 后台文案 contact.about
+    {
+      locator: 'aboutvue_type_script_lang_js_',
+      layers: [{
+        mark: CONTACT_MARK,
+        replacements: [
+          {
+            find: "[_c('span', [_vm._v(\"八角星体育数据1.0.0\")]), _c('br'), _c('span', [_vm._v(\"长春八角星科技有限公司 版权所有\")]), " +
+              "_c('br'), _c('span', [_vm._v(\"Copyright(C) 2021 BJX. All Rights Reserved\")]), _c('br'), " +
+              "_c('span', [_vm._v(\"客服电话: 0431-84973666\")]), _c('br'), _c('span', [_vm._v(\"工作时间：08:30 -- 17:00\")]), _c('br'), ",
+            repl: `[${CONTACT_MARK} ${contactBox('dsAbout', '{\n      "line-height": "24px"\n    }')}, `,
+            count: 1,
+          },
+          {
+            find: "data() {\n    return {\n      topId: 'about',",
+            repl: "data() {\n    return {\n      dsAbout: \"\",\n      topId: 'about',",
+            count: 1,
+          },
+          {
+            find: 'created() {\n    this.isShowDetail = false;\n  },',
+            repl: 'created() {\n    this.isShowDetail = false;\n    this.dsLoadAbout();\n  },',
+            count: 1,
+          },
+          {
+            find: '  methods: {\n    argeement',
+            repl: [
+              '  methods: {',
+              ...CONTACT_COMMON_METHODS,
+              '    dsLoadAbout() {',
+              '      this.dsContactStyle();',
+              `      this.dsTextsLoad(["${CONTACT_KEYS.about}"]).then(d => {`,
+              `        this.dsAbout = this.dsTextHtml(d, "${CONTACT_KEYS.about}");`,
+              '      });',
+              '    },',
+              '    argeement',
+            ].join('\n'),
+            count: 1,
+          },
+        ],
+      }],
+    },
+  ],
   'chunk-098a5041.6d45b853.js': [ // 个人信息页（/person/info）
     {
       locator: '软件编号',
@@ -1104,7 +1246,7 @@ module.exports = { patchChunk, CHUNKS, MARK, enc, applyLayers, patchApp, APP_CHU
   KICK2_MARK, KICK3_MARK, SESSION_MARK, POINTS_MARK, POINTS_EMPTY_MSG, LOW_POINTS_MSG, PROFILE_MARK, INDEX_LOCATOR,
   patchShop, SHOP_CHUNKS, SHOP_MARK, SHOP_BLOCKED_MSG, patchMisc, MISC_CHUNKS, CODE_MARK, NOCODE_MARK, NOCODE_MENU_M,
   NOMISS_MARK, NOMISS_MENU, NOMISS_AI_CHUNK, TEXTS_MARK, STATEMENT_KEY, STATEMENT_DEFAULT, RULES_MARK, RULES_PAGES, rulesDefault, LEGACY_KEY_MARK,
-  SITE_MARK, SITE_URL, SITE_AI_CHUNKS, NOSITE_MARK };
+  SITE_MARK, SITE_URL, SITE_AI_CHUNKS, NOSITE_MARK, CONTACT_MARK, CONTACT_KEYS, CONTACT_DEFAULTS };
 
 if (require.main === module) {
   const dir = path.join(__dirname, '..', 'client', 'js');

@@ -39,7 +39,13 @@ DEFAULT_TEXTS = [  # (key, category, title, content)
     ("pl3sim.statement", "data", "发财猫软件 · 数据说明",
      "".join(f"<p>{p}</p>" for p in _STATEMENT_PARAS)
      + "<p><strong>法律声明</strong></p><p>严禁任何组织、个人利用本组模拟数据开展各类违法活动，一旦违规，相关主体将承担对应的法律责任！</p>"),
-] + [(t["key"], t["category"], t["title"], t["content"]) for t in _RULES]
+] + [(t["key"], t["category"], t["title"], t["content"]) for t in _RULES] + [
+    # 客服联系方式（客户端补丁 contact v1 读取，键名与 scripts/patch-ds-client.js 的 CONTACT_KEYS 一致）：
+    # 登录页左下角、「关于」页正文为空时不显示；积分不足弹窗为空时显示客户端自带的默认提示（即这里的预置内容）
+    ("contact.login", "tip", "登录页 · 客服信息", ""),
+    ("contact.points", "tip", "积分不足提示", "<p>您的积分已不足，请尽快联系客服增加积分！</p>"),
+    ("contact.about", "tip", "「关于」页 · 软件信息", ""),
+]
 SEED_ACTOR = "系统"
 
 def seed_defaults(conn, now: int) -> None:
