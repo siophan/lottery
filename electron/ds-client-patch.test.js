@@ -7,7 +7,7 @@ const { patchChunk, CHUNKS, MARK, patchApp, APP_CHUNK, APP_MARK, CHUNK_LAYERS, A
   patchLogin, LOGIN_CHUNK, LOGIN_LAYERS, ONBOARD_MARK,
   KICK2_MARK, KICK3_MARK, SESSION_MARK, POINTS_MARK, POINTS_EMPTY_MSG, LOW_POINTS_MSG, PROFILE_MARK, INDEX_LOCATOR,
   patchShop, SHOP_CHUNKS, SHOP_MARK, SHOP_BLOCKED_MSG, patchMisc, MISC_CHUNKS, CODE_MARK, NOCODE_MARK, NOCODE_MENU_M,
-  NOMISS_MARK, NOMISS_MENU, NOMISS_AI_CHUNK, SITE_MARK, SITE_URL, SITE_AI_CHUNKS, TEXTS_MARK, STATEMENT_KEY, STATEMENT_DEFAULT, RULES_MARK, RULES_PAGES, rulesDefault } = require('../scripts/patch-ds-client.js');
+  NOMISS_MARK, NOMISS_MENU, NOMISS_AI_CHUNK, SITE_MARK, SITE_URL, SITE_AI_CHUNKS, NOSITE_MARK, TEXTS_MARK, STATEMENT_KEY, STATEMENT_DEFAULT, RULES_MARK, RULES_PAGES, rulesDefault } = require('../scripts/patch-ds-client.js');
 const { render: renderRules } = require('../scripts/extract-rules-texts.js');
 const dsSources = require('../client/ds-sources.js');
 
@@ -1447,6 +1447,18 @@ test('site: 登录页「lottery mao数据官网」打开本站，不再打开原
   const config_default = { a: { orgLink: 'https://www.data-ys.com/' } };
   new vm.Script(`({ ${m} })`).runInNewContext({ window, config_default }).orglink();
   assert.deepStrictEqual(opened, [SITE_URL]);
+});
+
+// ---- nosite v1：登录页左下角「lottery mao数据官网」链接隐藏 ----
+test('nosite: 登录页不再渲染「lottery mao数据官网」链接（图标与文字都去掉），记住密码等其余部分不变', () => {
+  const src = loginSource();
+  assert.ok(src.includes(NOSITE_MARK));
+  assert.ok(!src.includes('数据官网'));
+  assert.ok(!src.includes('return _vm.orglink();'));
+  assert.ok(!src.includes('staticClass: "b-no emi"'));
+  assert.ok(src.includes(`"margin-top": "30px"\n    }\n  }, [${NOSITE_MARK} _vm._e()], 1)`));
+  assert.ok(src.includes('_vm._v("记住密码")'));
+  assert.ok(src.includes('"label": "软件编号"'));
 });
 
 test('site: 足球 / 篮球 AI 助手的提示里不再出现原公司名与原官网，改为本产品与本站', () => {
