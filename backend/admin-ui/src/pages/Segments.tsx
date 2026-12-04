@@ -85,6 +85,8 @@ export default function Segments({ me }: { me: Me }) {
 
   return (
     <ProTable<SegmentOpRow>
+      // 屏幕不够宽时在表格内横向滑动，列宽保持可读
+      scroll={{ x: 720 }}
       rowKey="id"
       actionRef={actionRef}
       columns={columns}

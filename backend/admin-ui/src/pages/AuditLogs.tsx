@@ -119,6 +119,8 @@ export default function AuditLogs() {
 
   return (
     <ProTable<AuditLogRow>
+      // 屏幕不够宽时在表格内横向滑动，列宽保持可读
+      scroll={{ x: 760 }}
       rowKey="id"
       columns={columns}
       cardBordered

@@ -258,6 +258,8 @@ export default function DataSources() {
   return (
     <>
       <ProTable<DataSourceRow>
+        // 屏幕不够宽时在表格内横向滑动，列宽保持可读
+        scroll={{ x: 900 }}
         rowKey="id"
         actionRef={actionRef}
         columns={columns}
