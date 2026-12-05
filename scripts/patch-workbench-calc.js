@@ -9,6 +9,7 @@ const path = require('path');
 const { applyLayers } = require('./patch-ds-client.js');
 
 const WB_MARK = '/* wb-calc v1 */';
+const WB2_MARK = '/* wb-calc v2 */';
 const WB = 'window.wbCalc';
 const IPC_CHUNKS = [
   'chunk-654b0783.e43d7763.js', // 3D
@@ -107,12 +108,36 @@ const HTTP_REPLACEMENTS = (name) => [
   },
 ];
 
+// v2（工单 FCM-BUG-20261204「多条件卡切换一直显示计算中」）：接口组进 serviceAiNow 先开全屏锁定的「计算中」遮罩
+// （透明背景、拦截点击），v1 命中缓存直接 return 时没关，切回算过的方案后界面一直停在「计算中」点不动
+const HTTP_CACHE_CLOSE = [{
+  find: [
+    `      if (wb.cached !== undefined) {`,
+    `        this.serviceAiCallBack(wb.cached);`,
+    `        return;`,
+    `      }`,
+    `      Object(softNum["s" /* serviceAi */])(requestBody).then(res => {`,
+  ].join('\n'),
+  repl: [
+    `      if (wb.cached !== undefined) {`,
+    `        loading.close(); // ${WB2_MARK}：命中缓存也要关掉「计算中」遮罩`,
+    `        this.serviceAiCallBack(wb.cached);`,
+    `        return;`,
+    `      }`,
+    `      Object(softNum["s" /* serviceAi */])(requestBody).then(res => {`,
+  ].join('\n'),
+  count: 1,
+}];
+
 function patchWorkbench(raw, name) {
   const replacements = IPC_CHUNKS.includes(name) ? IPC_REPLACEMENTS(name) : HTTP_REPLACEMENTS(name);
-  return applyLayers(raw, 'saveConditionUtils: {', [{ mark: WB_MARK, replacements }], name);
+  return applyLayers(raw, 'saveConditionUtils: {', [
+    { mark: WB_MARK, replacements },
+    { mark: WB2_MARK, replacements: HTTP_CACHE_CLOSE, only: HTTP_CHUNKS },
+  ], name);
 }
 
-module.exports = { patchWorkbench, IPC_CHUNKS, HTTP_CHUNKS, WB_MARK };
+module.exports = { patchWorkbench, IPC_CHUNKS, HTTP_CHUNKS, WB_MARK, WB2_MARK };
 
 if (require.main === module) {
   const dir = path.join(__dirname, '..', 'client', 'js');
