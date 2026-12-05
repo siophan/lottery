@@ -314,6 +314,57 @@ for (const name of HTTP_CHUNKS) {
   });
 }
 
+// 工单 FCM-BUG-20261204「多条件卡切换一直显示计算中」：哈希 / 运动会工作台进 serviceAiNow 先开一个全屏锁定的
+// 「计算中」遮罩（透明背景、拦截点击），命中缓存直接 return 时没关，界面就一直停在「计算中」点不动
+function trackLoading(h) {
+  const open = [];
+  h.target.$loading = () => {
+    const l = { closed: false, close() { this.closed = true; } };
+    open.push(l);
+    return l;
+  };
+  return () => open.filter((l) => !l.closed).length;
+}
+
+for (const name of HTTP_CHUNKS) {
+  test(`${name}: 切回算过的方案（命中缓存）后「计算中」遮罩会关掉`, async () => {
+    const h = harness(name);
+    const openCount = trackLoading(h);
+    const run = () => h.comp.methods.serviceAiNow.call(h.vmThis);
+    run();                                         // 方案 A
+    h.http[0].resolve({ code: 0, data: ['A'] });
+    await tick();
+    h.target.saveConditionUtils = [card('b')];
+    run();                                         // 方案 B
+    h.http[1].resolve({ code: 0, data: ['B'] });
+    await tick();
+    assert.strictEqual(openCount(), 0);
+    h.target.saveConditionUtils = [card('a')];
+    run();                                         // 切回 A：命中缓存
+    assert.strictEqual(h.http.length, 2);
+    assert.deepStrictEqual([...h.target.result], ['A']);
+    assert.strictEqual(openCount(), 0, '命中缓存后还有没关的「计算中」遮罩');
+  });
+}
+
+for (const name of IPC_CHUNKS) {
+  test(`${name}: 切回算过的方案（命中缓存）后「计算中」遮罩会关掉`, () => {
+    const h = harness(name);
+    const openCount = trackLoading(h);
+    const run = () => h.comp.methods.serviceAiNow.call(h.vmThis);
+    run();
+    h.listeners.serviceAiCallBack({}, ipcReply(['A']));
+    h.target.saveConditionUtils = [card('b')];
+    run();
+    h.listeners.serviceAiCallBack({}, ipcReply(['B']));
+    h.target.saveConditionUtils = [card('a')];
+    run();
+    assert.strictEqual(h.sent().length, 2);
+    assert.deepStrictEqual([...h.target.result], ['A']);
+    assert.strictEqual(openCount(), 0, '命中缓存后还有没关的「计算中」遮罩');
+  });
+}
+
 test('锚点不匹配时报错，而不是静默跳过', () => {
   assert.throws(() => patchWorkbench("eval('saveConditionUtils: {')", IPC_CHUNKS[0]), /命中 0 次/);
   assert.throws(() => patchWorkbench("eval('saveConditionUtils: {')", HTTP_CHUNKS[0]), /命中 0 次/);
